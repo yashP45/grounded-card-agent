@@ -217,7 +217,7 @@ class Agent:
 
     async def finalize(self, state: State) -> dict:
         answer, result = state["answer"], state["last_result"]
-        response = AgentResponse(**answer.model_dump(), degraded=state["lookup"].status != "ok",
+        response = AgentResponse(**answer.model_dump(), degraded=state["lookup"].status == "unavailable",
                                  trace_id=state["trace_id"], model_used=result.model_used,
                                  prompt_version=self.prompt_version,
                                  validation_errors=state["validation_errors"])
@@ -228,7 +228,7 @@ class Agent:
         reason = state["fallback_reason"]
         common = dict(trace_id=state["trace_id"], model_used="none", prompt_version=self.prompt_version,
                       validation_errors=state.get("validation_errors", []),
-                      degraded=state["lookup"].status != "ok", reason_codes=[], conflicts_noted=[])
+                      degraded=state["lookup"].status == "unavailable", reason_codes=[], conflicts_noted=[])
         if reason == "customer_not_found":
             response = AgentResponse(
                 decision="refuse", refusal_reason=None, claims=[], service_request=None,
