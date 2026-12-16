@@ -35,17 +35,32 @@ def _env(name: str, default: str) -> str:
 AS_OF = date.fromisoformat(_env("AS_OF", "2026-09-01"))
 
 # ---------------------------------------------------------------- models
-PRIMARY_MODEL = "claude-sonnet-5-5"
-FALLBACK_MODEL = "claude-haiku-5-5"
+# Provider: "openrouter" (one key, cross-vendor fallback) or "anthropic" (direct API).
+LLM_PROVIDER = _env("LLM_PROVIDER", "openrouter")
+
+# Fallback chain per provider: the first model is primary; each next one is tried when the
+# previous is unavailable. OpenRouter's fallback is a different vendor, so an Anthropic
+# outage doesn't take the agent down. Override with OPENROUTER_MODELS="a,b,c".
+MODELS = {
+    "anthropic": ("claude-sonnet-5-5", "claude-haiku-5-5"),
+    "openrouter": tuple(_env("OPENROUTER_MODELS", "anthropic/claude-sonnet-5.5,google/gemini-4-hydrogen").split(",")),
+}
+OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1"
+OPENROUTER_API_KEY = _env("OPENROUTER_API_KEY", "")  # from .env; never committed
+
 EFFORT = _env("EFFORT", "low")  # chat-like work; the eval measures whether low holds quality
-MAX_TOKENS = 4096               # one structured answer, not a long essay
+MAX_TOKENS = 4096               # one structured answer, not a long essay (includes reasoning)
+LLM_TIMEOUT_S = 60.0
 LLM_CONCURRENCY = int(_env("LLM_CONCURRENCY", "4"))
 
-# USD per million tokens. Cache write = 1.25x input (5-minute TTL).
-# Haiku 5.5 cache read assumed at 10% of input (Anthropic's usual ratio); confirm before quoting.
+# USD per million tokens (from the providers' price lists, 2026-12). Cache write = 5-minute TTL.
+# OpenRouter also reports the actual cost of each call; we prefer that when it's present.
 PRICING = {
     "claude-sonnet-5-5": {"input": 2.00, "output": 10.00, "cache_read": 0.10, "cache_write": 2.50},
     "claude-haiku-5-5": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125},
+    "anthropic/claude-sonnet-5.5": {"input": 2.00, "output": 10.00, "cache_read": 0.10, "cache_write": 2.50},
+    "anthropic/claude-haiku-5.5": {"input": 0.10, "output": 0.50, "cache_read": 0.01, "cache_write": 0.125},
+    "google/gemini-4-hydrogen": {"input": 1.50, "output": 7.50, "cache_read": 0.075, "cache_write": 0.0833},
 }
 
 # ---------------------------------------------------------------- tools (tools.md)

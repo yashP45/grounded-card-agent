@@ -19,8 +19,9 @@ def test_prompt_version_tag_tracks_content():
     assert version == "v1" and len(digest) == 8
 
 
-def test_pricing_covers_both_models():
-    assert {config.PRIMARY_MODEL, config.FALLBACK_MODEL} <= config.PRICING.keys()
+def test_pricing_covers_every_configured_model():
+    for models in config.MODELS.values():
+        assert set(models) <= config.PRICING.keys()
 
 
 def test_queues_match_routing_policy():
