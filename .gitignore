@@ -1,0 +1,32 @@
+# Python
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+*.egg-info/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Caches (embeddings, model downloads)
+.cache/
+
+# Runtime traces (curated samples live in docs/)
+traces/*.jsonl
+
+# Frontend
+node_modules/
+.next/
+frontend/out/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Employer's brief: not needed to run the code
+BRIEF_*.docx
