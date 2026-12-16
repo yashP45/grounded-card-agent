@@ -30,3 +30,7 @@ Thumbs.db
 
 # Employer's brief: not needed to run the code
 BRIEF_*.docx
+
+# Next.js generated
+next-env.d.ts
+*.tsbuildinfo
