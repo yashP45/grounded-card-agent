@@ -58,8 +58,19 @@ ACCOUNT_CALL_TIMEOUT_S = 1.0  # well above the 400 ms latency, so a slow call is
 ACCOUNT_RETRIES = 2           # 3 attempts: (1/12)^3 ≈ 0.06% residual failure
 BACKOFF_BASE_S = 0.2          # 0.2 s, then 0.4 s
 
-# Queues named in POL-SVC-006. raise_service_request rejects anything else.
-QUEUES = ("CARDS_URGENT", "DISPUTES", "SELFSERVE", "CREDIT_OPS", "PAYMENTS", "COMPLAINTS", "GENERAL")
+# Queues and SLAs from POL-SVC-006. raise_service_request rejects any other queue.
+# The contract returns sla_hours as an int, so a working day counts as 24 hours.
+# The customer-facing wording ("2 working days") is cited from the policy itself.
+QUEUE_SLA_HOURS = {
+    "CARDS_URGENT": 4,     # 4 hours
+    "DISPUTES": 48,        # 2 working days
+    "SELFSERVE": 24,       # 1 working day
+    "CREDIT_OPS": 72,      # 3 working days
+    "PAYMENTS": 48,        # 2 working days
+    "COMPLAINTS": 120,     # 5 working days
+    "GENERAL": 24,         # human review within 1 working day
+}
+QUEUES = tuple(QUEUE_SLA_HOURS)
 
 # ---------------------------------------------------------------- retrieval
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"  # small ONNX model via fastembed: local, no torch
