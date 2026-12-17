@@ -1,0 +1,12 @@
+# Never ship secrets, local environments or generated files into an image.
+.env
+.env.*
+.git
+.venv
+.cache
+.pytest_cache
+**/__pycache__
+traces
+eval/results
+frontend
+BRIEF_*.docx

@@ -1,0 +1,33 @@
+# Two containers: api (FastAPI + agent) and web (Next.js). Both listen on 127.0.0.1 only;
+# nginx on the host is the single public entry point (deploy/nginx-card-agent.conf).
+#   docker compose up -d --build
+name: card-agent
+
+services:
+  api:
+    build: .
+    env_file: .env                # OPENROUTER_API_KEY etc.; never baked into the image
+    environment:
+      DEMO_MODE: "true"           # fault switches for the panel demo; the site is behind a password
+    volumes:
+      - cache:/app/.cache         # embedding model + vectors
+      - traces:/app/traces        # one JSONL line per request
+    ports:
+      - "127.0.0.1:8030:8000"
+    restart: unless-stopped
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: /card-agent/api   # same origin: the browser reuses the nginx login
+        NEXT_BASE_PATH: /card-agent
+    ports:
+      - "127.0.0.1:3150:3000"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  cache:
+  traces:
