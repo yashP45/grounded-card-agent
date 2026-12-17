@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  unit-tests:
+    # Offline: fake LLM, no API key, runs on every push and PR.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Cache embedding model and vectors
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: models-${{ hashFiles('requirements.txt', 'data/policy_corpus/**') }}
+      - run: pip install -r requirements.txt && pip install -e .
+      - run: pytest -q
+
+  eval-gate:
+    # Live: calls the model, so it runs only when behaviour can change, and on demand.
+    # One run per PR. Fails if any critical case fails, or if the pass rate (expected_fail cases
+    # excluded) drops >5pp below eval/baseline.json, which is the worst of 3 runs.
+    needs: unit-tests
+    if: github.event_name == 'pull_request' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    env:
+      OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+      PROMPT_VERSION: ${{ vars.PROMPT_VERSION || 'v1' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Skip unless prompts, agent code or evals changed
+        id: changed
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then echo "run=true" >> "$GITHUB_OUTPUT"; exit 0; fi
+          if git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -qE '^(prompts/|src/|eval/|data/)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Require the API key secret
+        if: steps.changed.outputs.run == 'true'
+        run: |
+          if [ -z "$OPENROUTER_API_KEY" ]; then
+            echo "::error::OPENROUTER_API_KEY secret is not set; the eval gate cannot run"; exit 1
+          fi
+      - uses: actions/setup-python@v5
+        if: steps.changed.outputs.run == 'true'
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: actions/cache@v4
+        if: steps.changed.outputs.run == 'true'
+        with:
+          path: .cache
+          key: models-${{ hashFiles('requirements.txt', 'data/policy_corpus/**') }}
+      - if: steps.changed.outputs.run == 'true'
+        run: pip install -r requirements.txt && pip install -e .
+      - name: Eval gate
+        if: steps.changed.outputs.run == 'true'
+        run: python eval/run_eval.py --gate
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.changed.outputs.run == 'true'
+        with:
+          name: eval-results
+          path: |
+            eval/results/
+            eval/RESULTS.md
+            traces/
