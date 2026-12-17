@@ -1,5 +1,11 @@
 {
-  "pass_rate": 1.0,
+  "gated_pass_rate": 1.0,
+  "per_run": [
+    1.0,
+    1.0,
+    1.0
+  ],
+  "repeats": 3,
   "prompt_version": "v1@5dd8b196",
-  "recorded": "20261217T063928Z"
+  "recorded": "20261217T173037Z"
 }

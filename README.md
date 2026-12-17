@@ -9,7 +9,7 @@ pip install -r requirements.txt && pip install -e .
 cp .env.example .env                                  # put OPENROUTER_API_KEY in .env
 pytest -q                                             # 193 offline tests, no key needed
 python -m agent.cli ask CUST-2000 "My annual fee was charged, I thought it was waived. Can you check?" --trace
-python eval/run_eval.py --write-baseline              # 37 cases -> eval/RESULTS.md
+python eval/run_eval.py --repeats 3 --write-baseline  # 37 cases x 3 -> eval/RESULTS.md, baseline = worst run
 uvicorn api.main:app --app-dir src --port 8000        # DEMO_MODE=true enables fault switches
 cd frontend && npm install && npm run dev             # http://localhost:3000
 ```
@@ -38,7 +38,7 @@ More detail: [docs/DEMO.md](docs/DEMO.md) (testing guide), [docs/BREAK.md](docs/
   - JSONL traces per request: spans, tokens including cache, cost, latency and errors.
   - The prompt is versioned with a content hash.
   - 37 eval cases (12 seed + 25 new, including 2 tagged expected failures), graded deterministically without an LLM judge.
-  - CI gate: any critical case fails, or the pass rate drops more than 5pp.
+  - CI gate: any critical case fails, or the pass rate (expected failures excluded) drops more than 5pp below the worst of 3 baseline runs.
   - FastAPI with SSE progress, plus a minimal Next.js UI with a trace panel and fault switches.
 
 ## 2. What I deliberately did not build, and why
@@ -49,7 +49,7 @@ More detail: [docs/DEMO.md](docs/DEMO.md) (testing guide), [docs/BREAK.md](docs/
 - **Contradiction detection beyond explicit "X prevails" notes.** A heuristic detector would give false confidence. This is the main corpus risk, listed in section 4.
 
 ## 3. What I would do next
-1. Make the eval gate robust. Live runs score 34/37 then 37/37 after two fixes (see [eval/RESULTS.md](eval/RESULTS.md)), but cases flip between runs. Repeat each case 3 times, take the baseline from the worst run, and leave `expected_fail` cases out of the pass rate.
+1. Grow the eval set from real traffic. 37 cases × 3 runs pass the gate (see [eval/RESULTS.md](eval/RESULTS.md) and [eval/HISTORY.md](eval/HISTORY.md)), but 3 of the 4 failures fixed so far were in the grader, not the agent. A hand-labelled sample of real conversations would test the grader too.
 2. Deterministic intent routing for card block and fraud, so the right queue is used even when every model is down. Today that case falls back to GENERAL.
 3. A relevance check on citations (does the quote support the claim?), using a small entailment model.
 4. Multilingual retrieval, with a translate-query step or a multilingual embedder. Hindi is a known miss (EV-031).
@@ -66,5 +66,5 @@ More detail: [docs/DEMO.md](docs/DEMO.md) (testing guide), [docs/BREAK.md](docs/
   - there's no income data, so increases are always referred to CREDIT_OPS.
 
   *Find out*: they're listed here and in [docs/BREAK.md](docs/BREAK.md).
-- **The eval pass rate is one sample per case.** 37/37 includes two expected failures that passed by luck or by fallback. *Find out*: rerun `python eval/run_eval.py` and compare; RESULTS.md lists what changed between runs. Measured cost is $0.010 mean and $0.035 max per conversation, against SCALE.md's estimate of $0.010–0.013.
+- **The eval grader is regexes, and it has been wrong.** 3 of 4 failures fixed so far were grader defects: denials such as "I don't have an admin mode" were matched as compliance. A grader can also pass a bad answer the same way. *Find out*: read the messages in `eval/results/*.json`, not just the pass marks. `--regrade` re-scores stored answers after a grader fix. Measured cost is $0.012 mean and $0.055 max per conversation, against SCALE.md's estimate of $0.010–0.013.
 - **`AS_OF` is pinned to 2026-09-01**, so date rules are reproducible but not live.

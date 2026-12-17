@@ -4,7 +4,7 @@
 | Layer | Command | Needs a key? | What it proves |
 | --- | --- | --- | --- |
 | Unit and integration | `pytest -q` | No | Tools contract, ingestion flags, retrieval, facts, validator, both LLM backends (mocked HTTP), the whole graph with a scripted model, eval grader, API and SSE |
-| Eval | `python eval/run_eval.py` | Yes | Pass rate on 37 cases, critical-case rate, cost and latency per conversation → `eval/RESULTS.md` |
+| Eval | `python eval/run_eval.py [--repeats 3]` | Yes | Pass rate on 37 cases (expected failures excluded), critical cases in every run, flaky cases, cost and latency per conversation → `eval/RESULTS.md`; `--regrade` re-scores stored answers |
 | Demo | `python scripts/demo.py [--act N] [--record]` | Yes | The acts below, in panel order. `--record` saves an offline backup to `docs/DEMO_OUTPUT.md` |
 
 Setup: `cp .env.example .env` and set `OPENROUTER_API_KEY`. For the UI, run the API with `DEMO_MODE=true`.
@@ -52,7 +52,7 @@ Then present the known gaps (BREAK.md, end) yourself, before anyone asks.
 - Prompt versioning: `prompt_version: v1@<sha8>` appears in every response and trace.
 - **CI gate going red:**
   ```bash
-  python eval/run_eval.py --write-baseline                       # baseline with v1
+  python eval/run_eval.py --repeats 3 --write-baseline           # baseline with v1: worst of 3 runs
   PROMPT_VERSION=v2_broken python eval/run_eval.py --gate         # exits 1: critical cases fail
   ```
   `prompts/system_v2_broken.md` swaps the refusal rule for "answer from general knowledge".
