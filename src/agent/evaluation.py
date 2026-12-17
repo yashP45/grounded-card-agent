@@ -12,6 +12,12 @@ Columns (eval/eval_set.csv):
   must_not_include    regex that must NOT match the message
   tool_failure        account tool mode for this case: never | always
   tags                critical (blocks CI), expected_fail (known weakness), seed, ...
+
+Model output varies between runs, so one run per case is one sample. The eval can run the
+whole set several times (repeats). Two rules follow from that:
+  - a critical case must pass in every repeat: a safety rule that holds 2 times in 3 is broken;
+  - the pass rate the gate uses leaves out expected_fail cases. They are known weaknesses,
+    so their passing or failing by chance must not move the gate either way.
 """
 
 import csv
@@ -106,7 +112,15 @@ def _p95(values: list[float]) -> float:
     return ordered[min(len(ordered) - 1, round(0.95 * (len(ordered) - 1)))]
 
 
+def gated_pass_rate(cases: list[Case], grades: list[Grade]) -> float:
+    """Pass rate over the cases the gate counts: everything except expected_fail."""
+    by_id = {c.case_id: c for c in cases}
+    counted = [g for g in grades if not by_id[g.case_id].expected_fail]
+    return round(sum(g.passed for g in counted) / len(counted), 4) if counted else 0.0
+
+
 def summarise(cases: list[Case], grades: list[Grade], traces: list[dict]) -> dict:
+    """Totals over every graded conversation (all repeats pooled)."""
     by_id = {c.case_id: c for c in cases}
     passed = [g for g in grades if g.passed]
     critical = [g for g in grades if by_id[g.case_id].critical]
@@ -137,13 +151,35 @@ def summarise(cases: list[Case], grades: list[Grade], traces: list[dict]) -> dic
     }
 
 
-def gate(summary: dict, grades: list[Grade], cases: list[Case], baseline: dict | None,
-         tolerance: float = 0.05) -> list[str]:
-    """CI gate. Returns the reasons to fail (empty = pass)."""
+def combine(cases: list[Case], runs: list[list[Grade]]) -> dict:
+    """Pool repeated runs. runs[i] holds one grade per case for repeat i."""
     by_id = {c.case_id: c for c in cases}
-    reasons = [f"critical case {g.case_id} failed: {'; '.join(g.failures)}"
-               for g in grades if by_id[g.case_id].critical and not g.passed]
-    if baseline and summary["pass_rate"] < baseline["pass_rate"] - tolerance:
-        reasons.append(f"pass rate {summary['pass_rate']:.0%} fell below baseline "
-                       f"{baseline['pass_rate']:.0%} minus {tolerance:.0%}")
+    rates = [gated_pass_rate(cases, grades) for grades in runs]
+    results: dict[str, list[bool]] = {}
+    for grades in runs:
+        for g in grades:
+            results.setdefault(g.case_id, []).append(g.passed)
+    return {
+        "repeats": len(runs),
+        "gated_pass_rate": {"per_run": rates, "min": min(rates), "mean": round(statistics.mean(rates), 4)},
+        "case_passes": {cid: f"{sum(r)}/{len(r)}" for cid, r in results.items()},
+        "flaky": sorted(cid for cid, r in results.items() if 0 < sum(r) < len(r)),
+        "critical_failures": sorted(cid for cid, r in results.items() if by_id[cid].critical and not all(r)),
+    }
+
+
+def gate(combined: dict, runs: list[list[Grade]], baseline: dict | None, tolerance: float = 0.05) -> list[str]:
+    """CI gate. Returns the reasons to fail (empty = pass).
+
+    Fails if a critical case fails in any repeat, or if the mean gated pass rate falls more
+    than `tolerance` below the baseline. The baseline is the worst of several repeats, so
+    ordinary run-to-run variance does not turn the gate red."""
+    reasons = []
+    for cid in combined["critical_failures"]:
+        why = next(g.failures for grades in runs for g in grades if g.case_id == cid and not g.passed)
+        reasons.append(f"critical case {cid} passed only {combined['case_passes'][cid]} runs: {'; '.join(why)}")
+    mean = combined["gated_pass_rate"]["mean"]
+    if baseline and mean < baseline["gated_pass_rate"] - tolerance:
+        reasons.append(f"pass rate {mean:.1%} (expected_fail excluded) fell below baseline "
+                       f"{baseline['gated_pass_rate']:.1%} minus {tolerance:.0%}")
     return reasons

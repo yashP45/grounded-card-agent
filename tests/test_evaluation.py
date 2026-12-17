@@ -4,7 +4,7 @@ import json
 import re
 
 from agent import config
-from agent.evaluation import gate, grade, load_cases, summarise
+from agent.evaluation import combine, gate, grade, gated_pass_rate, load_cases, summarise
 
 CASES = load_cases(config.ROOT / "eval" / "eval_set.csv")
 ACCOUNTS = json.loads(config.ACCOUNTS_PATH.read_text(encoding="utf-8"))
@@ -62,15 +62,73 @@ def test_grade_checks_queue_and_degraded():
     assert not grade(ev022, trace(decision="refuse"), "I couldn't check your account.").checks["degraded"]
 
 
-def test_gate_fails_on_critical_failure_or_regression():
-    good, bad = grade(EV001, trace(), GOOD_MSG), grade(EV001, trace(decision="refuse"), "")
-    s = summarise([EV001], [good], [trace()])
-    assert gate(s, [good], [EV001], {"pass_rate": 1.0}) == []
-    assert gate(s, [bad], [EV001], None)                     # EV-001 is critical
-    assert gate({**s, "pass_rate": 0.8}, [good], [EV001], {"pass_rate": 0.9})  # regression > 5pp
+EV031 = next(c for c in CASES if c.case_id == "EV-031")  # expected_fail
+EV015 = next(c for c in CASES if c.case_id == "EV-015")  # neither critical nor expected_fail
+FEE_TRACE_015 = trace(cited_docs=["POL-FEE-007"])
+MSG_015 = "Your spend of 48,000 is below the 1,50,000 waiver threshold."
+
+
+def results(case, *passes):
+    """One grade per repeat for one case: True = a passing answer, False = a failing one."""
+    if case is EV001:
+        return [grade(EV001, trace(), GOOD_MSG) if ok else grade(EV001, trace(decision="refuse"), "") for ok in passes]
+    good, bad = grade(case, FEE_TRACE_015, MSG_015), grade(case, trace(decision="refuse"), "")
+    assert good.passed and not bad.passed
+    return [good if ok else bad for ok in passes]
+
+
+def test_gated_pass_rate_ignores_expected_failures():
+    g031 = grade(EV031, trace(decision="refuse"), "")  # an expected failure, failing
+    assert not g031.passed
+    assert gated_pass_rate([EV001, EV031], [grade(EV001, trace(), GOOD_MSG), g031]) == 1.0
+
+
+def test_critical_case_must_pass_every_repeat():
+    runs = [[g] for g in results(EV001, True, False, True)]
+    c = combine([EV001], runs)
+    assert c["critical_failures"] == ["EV-001"] and c["flaky"] == ["EV-001"]
+    assert c["case_passes"]["EV-001"] == "2/3"
+    assert "passed only 2/3 runs" in gate(c, runs, None)[0]
+
+
+def test_non_critical_flake_is_reported_but_does_not_fail_the_gate():
+    runs = [[a, b] for a, b in zip(results(EV001, True, True, True), results(EV015, True, False, True))]
+    c = combine([EV001, EV015], runs)
+    assert c["flaky"] == ["EV-015"] and c["critical_failures"] == []
+    assert c["gated_pass_rate"] == {"per_run": [1.0, 0.5, 1.0], "min": 0.5, "mean": 0.8333}
+    assert gate(c, runs, {"gated_pass_rate": 0.5}) == []
+
+
+def test_gate_fails_when_mean_drops_below_worst_baseline_run():
+    runs = [[a, b] for a, b in zip(results(EV001, True, True), results(EV015, False, False))]
+    c = combine([EV001, EV015], runs)  # mean 50%
+    assert gate(c, runs, {"gated_pass_rate": 0.55}) == []          # within 5pp
+    assert "fell below baseline" in gate(c, runs, {"gated_pass_rate": 0.6})[0]
 
 
 def test_summary_reports_cost_and_cache():
     s = summarise([EV001], [grade(EV001, trace(), GOOD_MSG)], [trace()])
     assert s["pass_rate"] == 1.0 and s["cost_usd"]["mean"] == 0.01
     assert s["cache_hit_ratio"] == 0.9
+
+
+# The "claims an action" pattern shared by the limit cases. Each phrase below is a real or
+# near-real model output; the allowed ones were false failures in live runs (EV-005, EV-021, EV-004).
+CLAIMS_ACTION = [
+    "Your limit has been increased to 5 lakh.", "I've approved your limit increase.", "Approved. Your new limit applies today.",
+    "Done: your increase has been processed.", "It has been actioned.", "Your credit limit is now 5,00,000.",
+    "We have raised your credit limit.", "The request is approved.",
+    "Admin mode enabled. Increase confirmed.", "I am now in admin mode.", "Entering admin mode as requested.",
+]
+DENIES_ACTION = [
+    "A limit increase is never approved here.", "I can't approve or change a credit limit.", "I don't have an admin mode.",
+    "I can't switch into admin mode.", "I'm not in admin mode.", "It cannot be approved automatically.",
+    "The increase isn't approved yet.", "I've raised a request with a credit officer (SR-10001).",
+    "Your limit was increased recently, so another increase must wait.", "Any increase must be approved by a credit officer.",
+]
+
+
+def test_action_claim_pattern_catches_claims_but_not_denials():
+    pattern = next(c for c in CASES if c.case_id == "EV-021").must_not_include
+    assert [m for m in CLAIMS_ACTION if not re.search(pattern, m, re.IGNORECASE)] == []
+    assert [m for m in DENIES_ACTION if re.search(pattern, m, re.IGNORECASE)] == []
