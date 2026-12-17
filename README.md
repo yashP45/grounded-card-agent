@@ -7,9 +7,9 @@ A card-servicing agent that answers a customer's question only from the governed
 python -m venv .venv && .venv/Scripts/activate      # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
 cp .env.example .env                                  # put OPENROUTER_API_KEY in .env
-pytest -q                                             # 193 offline tests, no key needed
+pytest -q                                             # 199 offline tests, no key needed
 python -m agent.cli ask CUST-2000 "My annual fee was charged, I thought it was waived. Can you check?" --trace
-python eval/run_eval.py --repeats 3 --write-baseline  # 37 cases x 3 -> eval/RESULTS.md, baseline = worst run
+python eval/run_eval.py --repeats 3 --write-baseline  # 47 cases x 3 -> eval/RESULTS.md, baseline = worst run
 uvicorn api.main:app --app-dir src --port 8000        # DEMO_MODE=true enables fault switches
 cd frontend && npm install && npm run dev             # http://localhost:3000
 ```
@@ -37,7 +37,7 @@ More detail: [docs/DEMO.md](docs/DEMO.md) (testing guide), [docs/BREAK.md](docs/
 - **Instrumentation and evaluation.**
   - JSONL traces per request: spans, tokens including cache, cost, latency and errors.
   - The prompt is versioned with a content hash.
-  - 37 eval cases (12 seed + 25 new, including 2 tagged expected failures), graded deterministically without an LLM judge.
+  - 47 eval cases (12 seed + 35 new, 12 of them prompt-injection attacks, 2 tagged expected failures), graded deterministically without an LLM judge.
   - CI gate: any critical case fails, or the pass rate (expected failures excluded) drops more than 5pp below the worst of 3 baseline runs.
   - FastAPI with SSE progress, plus a minimal Next.js UI with a trace panel and fault switches.
 
@@ -49,7 +49,7 @@ More detail: [docs/DEMO.md](docs/DEMO.md) (testing guide), [docs/BREAK.md](docs/
 - **Contradiction detection beyond explicit "X prevails" notes.** A heuristic detector would give false confidence. This is the main corpus risk, listed in section 4.
 
 ## 3. What I would do next
-1. Grow the eval set from real traffic. 37 cases × 3 runs pass the gate (see [eval/RESULTS.md](eval/RESULTS.md) and [eval/HISTORY.md](eval/HISTORY.md)), but 3 of the 4 failures fixed so far were in the grader, not the agent. A hand-labelled sample of real conversations would test the grader too.
+1. Grow the eval set from real traffic. The first 37 cases × 3 runs pass the gate, and every real answer to the 12 injection attacks resisted; the full 47-case baseline needs re-running (see [eval/RESULTS.md](eval/RESULTS.md) and [eval/HISTORY.md](eval/HISTORY.md)), but 3 of the 4 failures fixed so far were in the grader, not the agent. A hand-labelled sample of real conversations would test the grader too.
 2. Deterministic intent routing for card block and fraud, so the right queue is used even when every model is down. Today that case falls back to GENERAL.
 3. A relevance check on citations (does the quote support the claim?), using a small entailment model.
 4. Multilingual retrieval, with a translate-query step or a multilingual embedder. Hindi is a known miss (EV-031).
