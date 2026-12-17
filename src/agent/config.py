@@ -86,6 +86,17 @@ QUEUE_SLA_HOURS = {
     "GENERAL": 24,         # human review within 1 working day
 }
 QUEUES = tuple(QUEUE_SLA_HOURS)
+# What the customer is told, in the policy's own words. "48 hours" is not "2 working days"
+# (a Friday ticket), so the model is given this text and the validator rejects the hours figure.
+QUEUE_SLA_TEXT = {
+    "CARDS_URGENT": "4 hours",
+    "DISPUTES": "2 working days",
+    "SELFSERVE": "1 working day",
+    "CREDIT_OPS": "3 working days",
+    "PAYMENTS": "2 working days",
+    "COMPLAINTS": "5 working days",
+    "GENERAL": "1 working day",
+}
 
 # ---------------------------------------------------------------- retrieval
 EMBED_MODEL = "BAAI/bge-small-en-v1.5"  # small ONNX model via fastembed: local, no torch

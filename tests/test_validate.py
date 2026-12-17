@@ -237,6 +237,24 @@ def test_real_ticket_passes():
     assert errors_of(a, ctx(tickets=[TICKET])) == []
 
 
+def test_ticket_time_frame_in_policy_words_passes():
+    a = answer(decision="raise_request", service_request=TICKET,
+               message=answer().message + " Request SR-10042 will be handled within 2 working days.")
+    assert errors_of(a, ctx(tickets=[TICKET])) == []
+
+
+def test_ticket_time_frame_in_hours_fails():
+    """Seen live: told sla_hours=48, the model wrote "48 hours"; the policy says 2 working days."""
+    a = answer(decision="raise_request", service_request=TICKET,
+               message=answer().message + " Request SR-10042 will be handled within 48 hours.")
+    assert_fails(a, ctx(tickets=[TICKET]), "message states 48")
+
+
+def test_ticket_with_wrong_sla_hours_fails():
+    a = answer(decision="raise_request", service_request={**TICKET, "sla_hours": 24})
+    assert_fails(a, ctx(tickets=[TICKET]), "has sla_hours 48, not 24")
+
+
 def test_uncovered_question_must_be_routed():
     a = answer(decision="refuse", refusal_reason="not_in_corpus", claims=[],
                message="I don't have information about travel insurance.")

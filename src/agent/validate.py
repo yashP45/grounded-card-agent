@@ -136,7 +136,8 @@ def _check_numbers_grounded(answer: AgentAnswer, ctx: ValidationContext) -> list
         for cit in claim.citations:
             allowed |= _numbers(cit.quote)
     for ticket in ctx.tickets:
-        allowed |= _numbers(f"{ticket['request_id']} {ticket['sla_hours']}")
+        # The policy's wording ("2 working days"), not sla_hours, so "48 hours" is rejected.
+        allowed |= _numbers(f"{ticket['request_id']} {config.QUEUE_SLA_TEXT[ticket['queue']]}")
     ungrounded = sorted(_numbers(answer.message) - allowed)
     return [f"message states {', '.join(ungrounded)}, which no citation or fact supports"] if ungrounded else []
 
@@ -178,6 +179,9 @@ def _check_tickets_real(answer: AgentAnswer, ctx: ValidationContext) -> list[str
             errors.append(f"service request {answer.service_request.request_id} was never raised")
         elif real["queue"] != answer.service_request.queue:
             errors.append(f"service request {real['request_id']} is in {real['queue']}, not {answer.service_request.queue}")
+        elif real["sla_hours"] != answer.service_request.sla_hours:
+            errors.append(f"service request {real['request_id']} has sla_hours {real['sla_hours']}, "
+                          f"not {answer.service_request.sla_hours}")
     for ref in re.findall(r"\bSR-\d+\b", answer.message):
         if ref not in raised:
             errors.append(f"message mentions {ref}, which was never raised")

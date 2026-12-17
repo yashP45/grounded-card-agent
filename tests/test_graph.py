@@ -118,6 +118,20 @@ async def test_ticket_tool_uses_session_customer_and_answer_must_match():
     assert result.response.decision == "raise_request", result.response.validation_errors
     assert tools.SERVICE_REQUESTS[-1]["customer_id"] == "CUST-2002"  # from the session, not the model
     assert llm.seen[1][-1]["role"] == "tool" and "DISPUTES" in llm.seen[1][-1]["content"]
+    assert '"time_frame": "2 working days"' in llm.seen[1][-1]["content"]  # policy wording, not hours
+
+
+async def test_decline_reason_policy_is_shown_even_when_search_misses_it():
+    """EV-006, seen live: search for this question never ranked the KYC policy, so the model
+    could not cite why the increase is blocked. The decision floor's sources are pinned.
+    (The scripted answers are irrelevant here; only what the model was shown is checked.)"""
+    llm = FakeLLM(final(FX_ANSWER), final(FX_ANSWER))
+    result = await run(llm, question="Please raise my limit, my salary went up.", customer="CUST-2008")
+    assert "POL-KYC-008#main.p1" in result.state["shown_chunk_ids"]
+    assert 'source="POL-KYC-008"' in llm.seen[0][0]["content"]
+    derive = next(s for s in build_trace(result)["spans"] if s["name"] == "derive_facts")
+    assert "POL-KYC-008#main.p1" in derive["pinned_chunks"] or "POL-KYC-008#main.p1" in [
+        c.chunk_id for c in result.state["retrieval"].chunks]
 
 
 async def test_invalid_category_comes_back_as_tool_error():

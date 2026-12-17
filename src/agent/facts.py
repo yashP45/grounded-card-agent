@@ -141,6 +141,14 @@ class FactSheet:
     def get(self, name: str) -> Fact | None:
         return next((f for f in self.facts if f.name == name), None)
 
+    def floor_evidence(self) -> list[str]:
+        """Policy chunk ids behind the decision floor. The model must see these to cite the
+        reason for a decline, whether or not search ranked them in the top k."""
+        if not self.decision_floor:
+            return []
+        ids = [s for f in self.facts if f.blocks_limit_increase for s in f.sources]
+        return list(dict.fromkeys(s for s in ids if not s.startswith("ACCOUNT:")))
+
     def to_prompt(self) -> str:
         if not self.account_available:
             return "account_available = false (do not state or estimate any account figure)"

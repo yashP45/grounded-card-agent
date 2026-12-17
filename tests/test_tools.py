@@ -106,6 +106,15 @@ def test_sla_hours_match_routing_policy():
         assert hours == (n if unit.startswith("hour") else n * 24), queue
 
 
+def test_sla_wording_is_the_policys_own():
+    """The time frame the customer is told must appear word for word in POL-SVC-006."""
+    policy = (config.CORPUS_DIR / "POL-SVC-006_service_request_routing.md").read_text(encoding="utf-8")
+    assert set(config.QUEUE_SLA_TEXT) == set(config.QUEUE_SLA_HOURS)
+    for queue, text in config.QUEUE_SLA_TEXT.items():
+        expected = f"within {text}" if queue == "GENERAL" else f"{queue}, SLA {text}"
+        assert expected in policy, queue
+
+
 # ---------------------------------------------------------------- retry wrapper
 async def test_retry_succeeds_first_time():
     lookup = await tools.fetch_account_with_retry("CUST-2000")

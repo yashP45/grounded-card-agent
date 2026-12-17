@@ -15,6 +15,7 @@ question; the ticket tool the model sees has no customer_id parameter at all.
 """
 
 import asyncio
+import json
 import operator
 import time
 import uuid
@@ -124,7 +125,12 @@ class Agent:
             return {"fallback_reason": "customer_not_found", "route": "fallback",
                     "spans": [_span("node", "derive_facts", started, skipped="customer_not_found")]}
         facts = derive_facts(lookup.record, state["question"], self.params)
-        chunks = state["retrieval"].chunks
+        chunks = list(state["retrieval"].chunks)
+        # A decline code applied must be citable: "raise my limit, my salary went up" never
+        # retrieved the KYC policy that blocks it (eval EV-006). Pin the floor's sources.
+        seen = {c.chunk_id for c in chunks}
+        pinned = [i for i in facts.floor_evidence() if i not in seen]
+        chunks += [self.corpus.chunk(i) for i in pinned]
         context = build_context(state["question"], lookup, facts, chunks, self.corpus, config.AS_OF)
         return {
             "facts": facts, "context": context,
@@ -133,7 +139,8 @@ class Agent:
             "generations": 0, "tool_iterations": 0, "repairs": 0, "tickets": [],
             "validation_errors": [], "current_errors": [], "route": "generate",
             "spans": [_span("node", "derive_facts", started, facts=[f.name for f in facts.facts],
-                            decision_floor=facts.decision_floor, reason_codes=facts.reason_codes)],
+                            decision_floor=facts.decision_floor, reason_codes=facts.reason_codes,
+                            pinned_chunks=pinned)],
         }
 
     async def generate(self, state: State) -> dict:
@@ -194,8 +201,9 @@ class Agent:
             except tools.InvalidCategory as exc:
                 return f"{exc}. Use one of: {', '.join(config.QUEUES)}", True
             tickets.append(ticket)
-            return (f'{{"request_id": "{ticket["request_id"]}", "queue": "{ticket["queue"]}", '
-                    f'"sla_hours": {ticket["sla_hours"]}}}'), False
+            # sla_hours fills the structured field; time_frame is the policy's wording for the
+            # customer. Given only sla_hours, models told a DISPUTES customer "48 hours".
+            return json.dumps({**ticket, "time_frame": config.QUEUE_SLA_TEXT[ticket["queue"]]}), False
         return f"unknown tool {name!r}", True
 
     async def check(self, state: State) -> dict:

@@ -125,6 +125,11 @@ def test_ev006_kyc_overdue_blocks_but_does_not_freeze(params):
     assert fact.value == (config.AS_OF - date(2018, 4, 2)).days
     assert "not frozen" in fact.detail
     assert sheet.decision_floor == "decline_with_reason" and sheet.reason_codes == ["AA06"]
+    assert sheet.floor_evidence() == ["POL-KYC-008#main.p1"]
+
+
+def test_no_floor_means_nothing_pinned(params):
+    assert facts_for("CUST-2008", params, "What is the FX markup?").floor_evidence() == []
 
 
 def test_unblocked_limit_request_is_referred_never_approved(params):
