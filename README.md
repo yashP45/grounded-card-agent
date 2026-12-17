@@ -7,7 +7,7 @@ A card-servicing agent that answers a customer's question only from the governed
 python -m venv .venv && .venv/Scripts/activate      # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
 cp .env.example .env                                  # put OPENROUTER_API_KEY in .env
-pytest -q                                             # 187 offline tests, no key needed
+pytest -q                                             # 193 offline tests, no key needed
 python -m agent.cli ask CUST-2000 "My annual fee was charged, I thought it was waived. Can you check?" --trace
 python eval/run_eval.py --write-baseline              # 37 cases -> eval/RESULTS.md
 uvicorn api.main:app --app-dir src --port 8000        # DEMO_MODE=true enables fault switches
@@ -49,7 +49,7 @@ More detail: [docs/DEMO.md](docs/DEMO.md) (testing guide), [docs/BREAK.md](docs/
 - **Contradiction detection beyond explicit "X prevails" notes.** A heuristic detector would give false confidence. This is the main corpus risk, listed in section 4.
 
 ## 3. What I would do next
-1. Run the live eval and record a baseline. **No live pass rate is claimed yet**: no key was available while building, so the agent was exercised offline with a scripted model.
+1. Make the eval gate robust. Live runs score 34/37 then 37/37 after two fixes (see [eval/RESULTS.md](eval/RESULTS.md)), but cases flip between runs. Repeat each case 3 times, take the baseline from the worst run, and leave `expected_fail` cases out of the pass rate.
 2. Deterministic intent routing for card block and fraud, so the right queue is used even when every model is down. Today that case falls back to GENERAL.
 3. A relevance check on citations (does the quote support the claim?), using a small entailment model.
 4. Multilingual retrieval, with a translate-query step or a multilingual embedder. Hindi is a known miss (EV-031).
@@ -66,5 +66,5 @@ More detail: [docs/DEMO.md](docs/DEMO.md) (testing guide), [docs/BREAK.md](docs/
   - there's no income data, so increases are always referred to CREDIT_OPS.
 
   *Find out*: they're listed here and in [docs/BREAK.md](docs/BREAK.md).
-- **Cost figures in SCALE.md are estimates** from measured prompt sizes until the eval runs. *Find out*: `eval/RESULTS.md` reports measured cost per conversation.
+- **The eval pass rate is one sample per case.** 37/37 includes two expected failures that passed by luck or by fallback. *Find out*: rerun `python eval/run_eval.py` and compare; RESULTS.md lists what changed between runs. Measured cost is $0.010 mean and $0.035 max per conversation, against SCALE.md's estimate of $0.010–0.013.
 - **`AS_OF` is pinned to 2026-09-01**, so date rules are reproducible but not live.

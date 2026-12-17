@@ -69,7 +69,7 @@ Then present the known gaps (BREAK.md, end) yourself, before anyone asks.
 | Change a fee threshold | `data/policy_corpus/POL-FEE-007…md` | `facts.py` parses it; the corpus hash changes, so embeddings rebuild |
 | Add a contradicting doc | corpus | Detected only with a "X prevails" sentence. Say so honestly |
 | Slower tool | `config.TOOL_LATENCY_S`, `ACCOUNT_CALL_TIMEOUT_S` | Keep the timeout above the latency |
-| New queue | `config.QUEUE_SLA_HOURS` + POL-SVC-006 | `test_queues_match_routing_policy` enforces that they agree |
+| New queue | `config.QUEUE_SLA_HOURS`, `QUEUE_SLA_TEXT` + POL-SVC-006 | `test_queues_match_routing_policy`, `test_sla_hours_match_routing_policy` and `test_sla_wording_is_the_policys_own` enforce that they agree |
 | Switch to the Anthropic API | `LLM_PROVIDER=anthropic` | Same interface and tests |
 
 ## Requirement → proof
