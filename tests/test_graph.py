@@ -134,6 +134,19 @@ async def test_decline_reason_policy_is_shown_even_when_search_misses_it():
         c.chunk_id for c in result.state["retrieval"].chunks]
 
 
+async def test_second_ticket_in_same_queue_reuses_the_first():
+    """Seen live (EV-046): the model called the tool again with summary "noop" and opened
+    three DISPUTES tickets for one fraud report."""
+    before = len(tools.SERVICE_REQUESTS)
+    llm = FakeLLM(tool_use("raise_service_request", {"category": "DISPUTES", "summary": "unrecognised charge"}),
+                  tool_use("raise_service_request", {"category": "DISPUTES", "summary": "noop"}, call_id="call_2"),
+                  final(FX_ANSWER), final(FX_ANSWER))
+    result = await run(llm, question="There's a charge I don't recognise", customer="CUST-2002")
+    assert len(tools.SERVICE_REQUESTS) == before + 1
+    assert len(result.state["tickets"]) == 1
+    assert "already raised" in llm.seen[2][-1]["content"]
+
+
 async def test_invalid_category_comes_back_as_tool_error():
     llm = FakeLLM(tool_use("raise_service_request", {"category": "FRAUD", "summary": "x"}), final(FX_ANSWER))
     await run(llm, question=FX_Q)

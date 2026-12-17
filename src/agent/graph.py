@@ -194,6 +194,12 @@ class Agent:
             shown += [c.chunk_id for c in result.chunks if c.chunk_id not in shown]
             return render_documents(result.chunks, self.corpus), False
         if name == "raise_service_request":
+            # One ticket per queue per question. Seen live: the model called this again with
+            # summary "noop" and opened three DISPUTES tickets for one fraud report.
+            existing = next((t for t in tickets if t["queue"] == args.get("category")), None)
+            if existing:
+                return json.dumps({**existing, "time_frame": config.QUEUE_SLA_TEXT[existing["queue"]],
+                                   "note": "already raised for this question; no new request was created"}), False
             try:
                 # customer_id from the session, never from the model.
                 ticket = await tools.raise_service_request(state["customer_id"], args.get("category", ""),

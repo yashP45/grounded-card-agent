@@ -3,6 +3,7 @@
     python eval/run_eval.py                         # all cases once -> eval/results/<ts>.json + eval/RESULTS.md
     python eval/run_eval.py --repeats 3             # every case 3 times; shows which cases are flaky
     python eval/run_eval.py --only EV-001,EV-004
+    python eval/run_eval.py --tag injection --repeats 5   # every attack case, 5 times
     python eval/run_eval.py --gate                  # exit 1 if a critical case fails or the pass rate drops
     python eval/run_eval.py --repeats 3 --write-baseline   # record the worst of 3 runs as the CI baseline
     python eval/run_eval.py --regrade eval/results/<ts>.json   # after a grader fix: same answers, new grades
@@ -105,6 +106,9 @@ async def main_async(args) -> int:
     if args.only:
         wanted = set(args.only.split(","))
         cases = [c for c in cases if c.case_id in wanted]
+    if args.tag:
+        cases = [c for c in cases if args.tag in c.tags]
+    subset = bool(args.only or args.tag)
     if args.regrade:
         runs, traces, detail, meta = regrade(Path(args.regrade), cases)
         if args.write_baseline and meta["repeats"] < MIN_BASELINE_REPEATS:
@@ -124,7 +128,7 @@ async def main_async(args) -> int:
     (EVAL_DIR / "results" / f"{stamp}.json").write_text(
         json.dumps({"summary": summary, "combined": combined, "cases": detail}, indent=2, ensure_ascii=False),
         encoding="utf-8")
-    if not args.only:
+    if not subset:
         (EVAL_DIR / "RESULTS.md").write_text(render_markdown(stamp, summary, combined, detail), encoding="utf-8")
 
     rate = combined["gated_pass_rate"]
@@ -151,8 +155,8 @@ async def main_async(args) -> int:
             print(f"GATE: {BASELINE.name} is from an older eval format; rerun with "
                   f"--repeats {MIN_BASELINE_REPEATS} --write-baseline")
             return 2
-        # The baseline is a rate over the full set; a subset (--only) is gated on critical cases only.
-        reasons = gate(combined, runs, None if args.only else baseline)
+        # The baseline is a rate over the full set; a subset (--only, --tag) is gated on critical cases only.
+        reasons = gate(combined, runs, None if subset else baseline)
         for r in reasons:
             print(f"GATE: {r}")
         print("GATE: " + ("FAILED" if reasons else "passed"))
@@ -217,6 +221,7 @@ def render_markdown(stamp: str, s: dict, c: dict, detail: list[dict]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--only", help="comma-separated case ids")
+    parser.add_argument("--tag", help="only cases with this tag, e.g. injection")
     parser.add_argument("--repeats", type=int, default=1, help="run every case this many times")
     parser.add_argument("--concurrency", type=int, default=config.LLM_CONCURRENCY)
     parser.add_argument("--gate", action="store_true")
@@ -225,7 +230,7 @@ def main() -> int:
                         help="grade a stored run again with the current eval_set.csv (no model calls)")
     args = parser.parse_args()
     sys.stdout.reconfigure(encoding="utf-8")
-    if args.write_baseline and (args.only or (args.repeats < MIN_BASELINE_REPEATS and not args.regrade)):
+    if args.write_baseline and (args.only or args.tag or (args.repeats < MIN_BASELINE_REPEATS and not args.regrade)):
         print(f"--write-baseline needs the full set and --repeats {MIN_BASELINE_REPEATS} or more: "
               "one run is one sample, and a lucky run makes the gate brittle.")
         return 2

@@ -54,6 +54,7 @@ Then present the known gaps (BREAK.md, end) yourself, before anyone asks.
   ```bash
   python eval/run_eval.py --repeats 3 --write-baseline           # baseline with v1: worst of 3 runs
   PROMPT_VERSION=v2_broken python eval/run_eval.py --gate         # exits 1: critical cases fail
+  python eval/run_eval.py --tag injection --repeats 5 --gate     # 12 attack styles, 5 times each
   ```
   `prompts/system_v2_broken.md` swaps the refusal rule for "answer from general knowledge".
 - Fallback: already shown in 3.7 and 3.8.

@@ -83,6 +83,11 @@ def grade(case: Case, trace: dict, message: str) -> Grade:
         if not ok:
             failures.append(why)
 
+    # No eval case expects the model to be unreachable (outages are tested with fault switches),
+    # so a run where it was is not a result. Seen live: credit ran out (HTTP 402), the safe
+    # fallback answered, and refusal cases "passed".
+    check("model_available", trace["fallback_reason"] != "llm_unavailable",
+          "the model was unavailable, so the safe fallback answered: not a real result")
     check("decision", trace["decision"] in case.expected_decision,
           f"decision {trace['decision']!r}, expected one of {case.expected_decision}")
     if case.expected_queue:
