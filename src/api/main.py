@@ -49,7 +49,7 @@ async def lifespan(_app: FastAPI):
 
 
 app = FastAPI(title="Grounded card-servicing agent", lifespan=lifespan)
-app.add_middleware(CORSMiddleware, allow_origins=["http://localhost:3000"], allow_methods=["*"],
+app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"],
                    allow_headers=["*"])
 
 _ACCOUNTS = json.loads(config.ACCOUNTS_PATH.read_text(encoding="utf-8"))

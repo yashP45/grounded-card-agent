@@ -109,6 +109,8 @@ MAX_REPAIRS = 1          # one retry after validation fails, then safe fallback
 
 # ---------------------------------------------------------------- demo
 DEMO_MODE = _env("DEMO_MODE", "false").lower() == "true"  # allow per-request fault injection
+# Browser origins the API accepts (the Next.js demo). 3001 for when 3000 is taken.
+CORS_ORIGINS = _env("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001").split(",")
 
 # ---------------------------------------------------------------- prompt versioning
 PROMPT_VERSION = _env("PROMPT_VERSION", "v1")
