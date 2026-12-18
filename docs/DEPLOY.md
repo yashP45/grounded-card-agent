@@ -1,0 +1,50 @@
+# Deployment
+
+**Live:** http://140.245.235.251/card-agent. It is behind basic auth, user `panel`. The password is in `~/grounded-card-agent/.panel-login` on the VM.
+
+## Shape
+```
+browser ──HTTP :80──> nginx (host, shared with other sites)
+                        /card-agent/api/*  ──> 127.0.0.1:8030  api  (FastAPI + agent, Docker)
+                        /card-agent*       ──> 127.0.0.1:3150  web  (Next.js, Docker)
+```
+- **Host.** VM `brbik-vm`, Ubuntu 24.04 on ARM64. Both images are built on the VM.
+- **Containers.** They listen on 127.0.0.1 only, so nginx is the single public entry point. Oracle Cloud's firewall leaves only ports 80, 443 and 22 open anyway.
+- **nginx.** One snippet (`deploy/nginx-card-agent.conf`, installed as `/etc/nginx/snippets/card-agent.conf`) and one `include` line in the default (by-IP) server. No other site is touched.
+- **Same origin.** The UI calls the API under the same path, so the browser reuses the login and no CORS is involved.
+- **Streaming.** `proxy_buffering off` lets the SSE progress events through as they happen.
+- **Secrets.** `.env` lives only on the VM (`chmod 600`). `.dockerignore` keeps it out of the images.
+- **Volumes.** The embedding model and traces are kept in named volumes (`card-agent_cache`, `card-agent_traces`), so they survive rebuilds.
+- **Fault switches.** `DEMO_MODE=true` is set in `docker-compose.yml` so the panel can use them. That is acceptable only because the site is behind a password.
+
+## Redeploy after a change
+From the repo on your machine (only committed files are shipped):
+```
+git archive --format=tar HEAD | ssh brbik-vm 'tar -x -C ~/grounded-card-agent'
+ssh brbik-vm 'cd ~/grounded-card-agent && docker compose up -d --build'
+```
+If the nginx snippet changed:
+```
+ssh brbik-vm 'sudo cp ~/grounded-card-agent/deploy/nginx-card-agent.conf /etc/nginx/snippets/card-agent.conf && sudo nginx -t && sudo systemctl reload nginx'
+```
+
+## Operate
+```
+ssh brbik-vm 'cd ~/grounded-card-agent && docker compose ps && docker compose logs -f api'
+ssh brbik-vm 'docker run --rm -v card-agent_traces:/t alpine tail -n 3 /t/$(date -u +%F).jsonl'  # latest traces
+```
+
+## Roll back or remove
+```
+ssh brbik-vm 'cd ~/grounded-card-agent && docker compose down'            # stop (volumes kept)
+ssh brbik-vm 'sudo sed -i "/snippets\/card-agent.conf/d" /etc/nginx/sites-available/default && sudo nginx -t && sudo systemctl reload nginx'
+```
+The original default site is backed up in `~/nginx-backups/` on the VM.
+
+## Known limits
+- **Plain HTTP.** Without a domain there is no certificate, so the basic-auth password and the traffic are not encrypted. To fix it:
+  - add a DNS record, such as `card-agent.brbik.com`, in Cloudflare;
+  - give the snippet its own `server` block;
+  - run `sudo certbot --nginx -d card-agent.brbik.com`.
+- **One host.** There is no replica or health-based restart beyond Docker's `restart: unless-stopped`.
+- **Credit.** Every question spends OpenRouter credit. When the credit runs out, the site answers with the safe fallback message (HTTP 402 is handled, not shown as an error).
