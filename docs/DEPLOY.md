@@ -1,16 +1,22 @@
 # Deployment
 
-**Live:** http://140.245.235.251/card-agent. It is behind basic auth, user `panel`. The password is in `~/grounded-card-agent/.panel-login` on the VM.
+**Live:** https://card-agent.siteagentify.com (also http://140.245.235.251/card-agent). It is behind basic auth, user `panel`. The password is in `~/grounded-card-agent/.panel-login` on the VM.
 
 ## Shape
 ```
-browser ──HTTP :80──> nginx (host, shared with other sites)
+browser ──HTTPS :443──> nginx (host, shared with other sites)
                         /card-agent/api/*  ──> 127.0.0.1:8030  api  (FastAPI + agent, Docker)
                         /card-agent*       ──> 127.0.0.1:3150  web  (Next.js, Docker)
 ```
 - **Host.** VM `brbik-vm`, Ubuntu 24.04 on ARM64. Both images are built on the VM.
 - **Containers.** They listen on 127.0.0.1 only, so nginx is the single public entry point. Oracle Cloud's firewall leaves only ports 80, 443 and 22 open anyway.
-- **nginx.** One snippet (`deploy/nginx-card-agent.conf`, installed as `/etc/nginx/snippets/card-agent.conf`) and one `include` line in the default (by-IP) server. No other site is touched.
+- **nginx.** One snippet (`deploy/nginx-card-agent.conf`, installed as `/etc/nginx/snippets/card-agent.conf`) is included in two places:
+  - in the site's own server block for `card-agent.siteagentify.com` (`deploy/nginx-card-agent-site.conf`, where `/` redirects to `/card-agent`);
+  - via one `include` line in the default (by-IP) server.
+
+  No other site is touched.
+- **TLS.** A Let's Encrypt certificate is issued by certbot's webroot method (`/var/www/letsencrypt`), the same way as the VM's other sites. certbot's timer renews it, and the VM's `reload-nginx` deploy hook picks up the new certificate. The site file redirects HTTP to HTTPS.
+- **DNS.** An A record `card-agent` → 140.245.235.251 in Vercel DNS, where siteagentify.com is hosted.
 - **Same origin.** The UI calls the API under the same path, so the browser reuses the login and no CORS is involved.
 - **Streaming.** `proxy_buffering off` lets the SSE progress events through as they happen.
 - **Secrets.** `.env` lives only on the VM (`chmod 600`). `.dockerignore` keeps it out of the images.
@@ -23,9 +29,9 @@ From the repo on your machine (only committed files are shipped):
 git archive --format=tar HEAD | ssh brbik-vm 'tar -x -C ~/grounded-card-agent'
 ssh brbik-vm 'cd ~/grounded-card-agent && docker compose up -d --build'
 ```
-If the nginx snippet changed:
+If the nginx snippet or site file changed:
 ```
-ssh brbik-vm 'sudo cp ~/grounded-card-agent/deploy/nginx-card-agent.conf /etc/nginx/snippets/card-agent.conf && sudo nginx -t && sudo systemctl reload nginx'
+ssh brbik-vm 'sudo cp ~/grounded-card-agent/deploy/nginx-card-agent.conf /etc/nginx/snippets/card-agent.conf && sudo cp ~/grounded-card-agent/deploy/nginx-card-agent-site.conf /etc/nginx/sites-available/card-agent.siteagentify.com && sudo nginx -t && sudo systemctl reload nginx'
 ```
 
 ## Operate
@@ -37,14 +43,11 @@ ssh brbik-vm 'docker run --rm -v card-agent_traces:/t alpine tail -n 3 /t/$(date
 ## Roll back or remove
 ```
 ssh brbik-vm 'cd ~/grounded-card-agent && docker compose down'            # stop (volumes kept)
-ssh brbik-vm 'sudo sed -i "/snippets\/card-agent.conf/d" /etc/nginx/sites-available/default && sudo nginx -t && sudo systemctl reload nginx'
+ssh brbik-vm 'sudo sed -i "/snippets\/card-agent.conf/d" /etc/nginx/sites-available/default && sudo rm /etc/nginx/sites-enabled/card-agent.siteagentify.com && sudo nginx -t && sudo systemctl reload nginx'
 ```
 The original default site is backed up in `~/nginx-backups/` on the VM.
 
 ## Known limits
-- **Plain HTTP.** Without a domain there is no certificate, so the basic-auth password and the traffic are not encrypted. To fix it:
-  - add a DNS record, such as `card-agent.brbik.com`, in Cloudflare;
-  - give the snippet its own `server` block;
-  - run `sudo certbot --nginx -d card-agent.brbik.com`.
+- **The IP path is still plain HTTP.** Share only the HTTPS link. The by-IP route can be removed with the first `sed` line above.
 - **One host.** There is no replica or health-based restart beyond Docker's `restart: unless-stopped`.
 - **Credit.** Every question spends OpenRouter credit. When the credit runs out, the site answers with the safe fallback message (HTTP 402 is handled, not shown as an error).
