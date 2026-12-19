@@ -6,9 +6,12 @@ name: card-agent
 services:
   api:
     build: .
-    env_file: .env                # OPENROUTER_API_KEY etc.; never baked into the image
+    env_file:
+      - .env                      # OPENROUTER_API_KEY etc.; never baked into the image
+      - path: .env.panel          # PANEL_PASSWORD, SESSION_SECRET for the login page (server only)
+        required: false
     environment:
-      DEMO_MODE: "true"           # fault switches for the panel demo; the site is behind a password
+      DEMO_MODE: "true"           # fault switches for the panel demo; the site is behind a login
     volumes:
       - cache:/app/.cache         # embedding model + vectors
       - traces:/app/traces        # one JSONL line per request
@@ -20,7 +23,7 @@ services:
     build:
       context: ./frontend
       args:
-        NEXT_PUBLIC_API_URL: /card-agent/api   # same origin: the browser reuses the nginx login
+        NEXT_PUBLIC_API_URL: /card-agent/api   # same origin: the session cookie goes with every call
         NEXT_BASE_PATH: /card-agent
     ports:
       - "127.0.0.1:3150:3000"

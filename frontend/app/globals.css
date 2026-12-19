@@ -102,6 +102,21 @@ h3 { font-size: 13px; margin: 14px 0 4px; }
 .error { color: var(--red); }
 .banner { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fdeceb; color: var(--red); font-size: 14px; }
 
+/* Login page. */
+.login-page { min-height: 100vh; display: grid; place-items: center; padding: 20px;
+  background: radial-gradient(1200px 600px at 20% -10%, #e3eaff, transparent), var(--bg); }
+.login-card { width: 100%; max-width: 380px; padding: 32px 28px; display: flex; flex-direction: column; gap: 14px; }
+.login-card .logo { width: 46px; height: 46px; font-size: 17px; }
+.login-card h1 { font-size: 20px; }
+.login-card .subtitle { margin: -8px 0 4px; font-size: 13.5px; }
+.login-card label { display: flex; flex-direction: column; gap: 6px; font-size: 13.5px; font-weight: 500; }
+.login-card input { padding: 10px 12px; border: 1px solid #cfd5e1; border-radius: 10px; outline: none; font-weight: 400; }
+.login-card input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.login-card button { margin-top: 4px; padding: 11px; border: 0; border-radius: 10px; background: var(--accent); color: #fff; font-weight: 600; }
+.login-card button:disabled { background: #a9bcf3; cursor: default; }
+.login-error { margin: 0; padding: 8px 12px; border-radius: 8px; background: #fdeceb; color: var(--red); font-size: 13.5px; }
+.fineprint { margin: 4px 0 0; font-size: 12px; color: var(--muted); text-align: center; }
+
 @media (max-width: 900px) {
   main { height: auto; min-height: 100vh; }
   .layout { grid-template-columns: 1fr; }

@@ -5,6 +5,7 @@
     GET  /customers    synthetic customer ids for the demo "signed in as" picker
     GET  /traces/{id}  full trace (spans), only for the customer it belongs to
     GET  /health
+    POST /login, GET /auth/check, POST /logout   panel login for the hosted demo (api/auth.py)
 
 X-Customer-Id stands in for an authenticated session: in production it would come from
 the auth layer, never from the client. The agent takes customer_id only from here.
@@ -28,6 +29,7 @@ from pydantic import BaseModel, Field
 from agent import config
 from agent.graph import Agent, Faults, get_agent
 from agent.tracing import build_trace, get_trace, write_trace
+from api import auth
 
 
 class FaultsIn(BaseModel):
@@ -51,6 +53,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(title="Grounded card-servicing agent", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"],
                    allow_headers=["*"])
+app.include_router(auth.router)
 
 _ACCOUNTS = json.loads(config.ACCOUNTS_PATH.read_text(encoding="utf-8"))
 

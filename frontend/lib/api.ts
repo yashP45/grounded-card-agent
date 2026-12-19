@@ -2,6 +2,26 @@
 // X-Customer-Id stands in for the authenticated session (see src/api/main.py).
 
 export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const BASE_PATH = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
+
+// Behind nginx, a 401 means the panel login expired: go to the login page.
+function checkSession(r: Response): Response {
+  if (r.status === 401 && typeof window !== "undefined") window.location.assign(`${BASE_PATH}/login`);
+  return r;
+}
+
+export async function login(username: string, password: string): Promise<"ok" | "wrong" | "error"> {
+  const r = await fetch(`${API_URL}/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  return r.ok ? "ok" : r.status === 401 ? "wrong" : "error";
+}
+
+export async function logout(): Promise<void> {
+  await fetch(`${API_URL}/logout`, { method: "POST" });
+}
 
 export type Citation = { source: string; ref: string; quote: string };
 export type Claim = { text: string; citations: Citation[] };
@@ -42,12 +62,12 @@ export type Faults = { tool_timeout?: "always" | "never"; model_down?: "primary"
 export type Customer = { customer_id: string; name: string; card_product: string };
 
 export async function getCustomers(): Promise<Customer[]> {
-  const r = await fetch(`${API_URL}/customers`);
+  const r = checkSession(await fetch(`${API_URL}/customers`));
   return r.json();
 }
 
 export async function getSpans(traceId: string, customerId: string): Promise<Span[]> {
-  const r = await fetch(`${API_URL}/traces/${traceId}`, { headers: { "X-Customer-Id": customerId } });
+  const r = checkSession(await fetch(`${API_URL}/traces/${traceId}`, { headers: { "X-Customer-Id": customerId } }));
   return r.ok ? (await r.json()).spans : [];
 }
 
@@ -58,11 +78,11 @@ export async function askStream(
   faults: Faults | null,
   onProgress: (step: string) => void,
 ): Promise<{ response: AgentResponse; trace: TraceSummary }> {
-  const r = await fetch(`${API_URL}/ask/stream`, {
+  const r = checkSession(await fetch(`${API_URL}/ask/stream`, {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Customer-Id": customerId },
     body: JSON.stringify(faults ? { question, faults } : { question }),
-  });
+  }));
   if (!r.ok || !r.body) throw new Error(`HTTP ${r.status}: ${await r.text()}`);
 
   const reader = r.body.getReader();

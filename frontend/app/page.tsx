@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Chat from "@/components/Chat";
 import TracePanel from "@/components/TracePanel";
-import { getCustomers, type Customer, type Faults, type TraceSummary } from "@/lib/api";
+import { getCustomers, logout, type Customer, type Faults, type TraceSummary } from "@/lib/api";
 
 export default function Page() {
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -43,6 +43,9 @@ export default function Page() {
             </select>
           </label>
           <button className="ghost" onClick={newChat}>New chat</button>
+          <button className="ghost" onClick={async () => { await logout(); window.location.assign(`${process.env.NEXT_PUBLIC_BASE_PATH ?? ""}/login`); }}>
+            Sign out
+          </button>
         </div>
       </header>
       {apiDown && <p className="banner">Can't reach the API. Start it with: uvicorn api.main:app --app-dir src --port 8000</p>}

@@ -111,6 +111,10 @@ MAX_REPAIRS = 1          # one retry after validation fails, then safe fallback
 DEMO_MODE = _env("DEMO_MODE", "false").lower() == "true"  # allow per-request fault injection
 # Browser origins the API accepts (the Next.js demo). 3001 for when 3000 is taken.
 CORS_ORIGINS = _env("CORS_ORIGINS", "http://localhost:3000,http://localhost:3001").split(",")
+# Login page for the hosted demo (src/api/auth.py). Set on the server only, never committed.
+PANEL_USER = _env("PANEL_USER", "panel")
+PANEL_PASSWORD = _env("PANEL_PASSWORD", "")  # empty: /login answers 503
+SESSION_SECRET = _env("SESSION_SECRET", "")  # empty: random per process
 
 # ---------------------------------------------------------------- prompt versioning
 PROMPT_VERSION = _env("PROMPT_VERSION", "v1")
