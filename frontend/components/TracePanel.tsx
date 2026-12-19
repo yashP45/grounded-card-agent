@@ -19,9 +19,12 @@ export default function TracePanel({ trace, customerId, faults, setFaults }: Pro
     if (trace) getSpans(trace.trace_id, customerId).then(setSpans);
   }, [trace, customerId]);
 
+  const active = Object.values(faults).some(Boolean);
+
   return (
-    <aside className="trace">
-      <h2>Fault switches</h2>
+    <aside className="trace card">
+      <h2>Fault switches {active && <span className="pill-warn">on</span>}</h2>
+      <div className={`switches${active ? " active" : ""}`}>
       <label>
         <input type="checkbox" checked={faults.tool_timeout === "always"}
           onChange={(e) => setFaults({ ...faults, tool_timeout: e.target.checked ? "always" : undefined })} />
@@ -41,6 +44,7 @@ export default function TracePanel({ trace, customerId, faults, setFaults }: Pro
           onChange={(e) => setFaults({ ...faults, bad_answer: e.target.checked || undefined })} />
         Fabricated first answer
       </label>
+      </div>
 
       <h2>Last request</h2>
       {!trace ? <p className="muted">Ask something to see its trace.</p> : (
