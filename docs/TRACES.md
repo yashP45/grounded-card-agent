@@ -77,3 +77,14 @@ Two things to read here:
 }
 ```
 `CustomerNotFound` is not retried: it isn't transient.
+
+### Ticket fields (added after the traces above were recorded)
+Ticket spans now also carry what the team receives, and the UI's "Tickets raised" section reads them:
+```json
+{"kind": "tool", "name": "raise_service_request", "arguments": {"category": "DISPUTES", "summary": "unrecognised charge"},
+ "ticket": {"request_id": "SR-10001", "queue": "DISPUTES", "time_frame": "2 working days",
+            "summary": "unrecognised charge", "reused": false}}
+{"kind": "node", "name": "safe_fallback", "reason": "llm_unavailable", "ticket": "SR-10003", "queue": "GENERAL",
+ "time_frame": "1 working day", "summary": "Agent could not answer safely (llm_unavailable): There is a charge I do not recognise"}
+```
+`reused: true` marks a repeat call in the same queue that returned the first ticket instead of opening a new one.
