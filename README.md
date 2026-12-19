@@ -2,12 +2,30 @@
 
 A card-servicing agent that answers a customer's question only from the governed policy corpus and that customer's account. Every claim is checked against a verbatim source before the customer sees it. When the sources don't cover a question, it refuses by design and routes the question to a human queue.
 
+```mermaid
+flowchart LR
+  S(["Question + session customer id"]) --> FA["fetch_account<br/>timeout, 3 attempts"]
+  S --> R["retrieve<br/>BM25 + embeddings, RRF<br/>untrusted dropped"]
+  FA --> D["derive_facts<br/>rules in code"]
+  R --> D
+  D --> G["generate<br/>LLM, JSON schema"]
+  G <-->|"tools, up to 4 rounds"| T["search_policy<br/>raise_service_request"]
+  G --> V{"validate<br/>9 checks"}
+  V -->|"pass"| F(["answer"])
+  V -->|"fail once"| G
+  V -->|"fail again"| SF["safe_fallback<br/>no model call"]
+  G -->|"all models down"| SF
+  classDef hot fill:#ff2e7e,stroke:#ff2e7e,color:#ffffff
+  class SF hot
+```
+All seven diagrams (system, one request, model fallback, injection defence, eval gate, login): [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
 **Run it** (Python 3.11+, Node 20+):
 ```bash
 python -m venv .venv && .venv/Scripts/activate      # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt && pip install -e .
 cp .env.example .env                                  # put OPENROUTER_API_KEY in .env
-pytest -q                                             # 199 offline tests, no key needed
+pytest -q                                             # 204 offline tests, no key needed
 python -m agent.cli ask CUST-2000 "My annual fee was charged, I thought it was waived. Can you check?" --trace
 python eval/run_eval.py --repeats 3 --write-baseline  # 47 cases x 3 -> eval/RESULTS.md, baseline = worst run
 uvicorn api.main:app --app-dir src --port 8000        # DEMO_MODE=true enables fault switches
