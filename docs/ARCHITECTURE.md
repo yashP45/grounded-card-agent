@@ -6,6 +6,7 @@ The model explains; code decides and verifies. In the diagrams below, pink marks
 - [System](#system)
 - [One request](#one-request)
 - [Model fallback](#model-fallback)
+- [Tickets](#tickets)
 - [Injection defence](#injection-defence)
 - [Eval gate](#eval-gate)
 - [Login](#login)
@@ -100,6 +101,33 @@ flowchart LR
   M2 -->|"ok"| OK
   M2 -->|"fails"| FB["Fixed safe message<br/>+ GENERAL ticket"]
   STOP --> FB
+  classDef hot fill:#ff2e7e,stroke:#ff2e7e,color:#ffffff
+  class FB hot
+```
+
+## Tickets
+**The model writes the summary; the code fills in who.**
+- The model chooses the queue and writes the summary for the team. The ticket tool it sees has no customer-id parameter: the graph fills it from the session.
+- There's one ticket per queue per question. A repeat call gets the first ticket back, marked `reused`. This was added after the model opened three DISPUTES tickets for one fraud report.
+- The tool result adds the policy's own time frame ("2 working days", not "48 hours"), and the validator rejects an answer that quotes a ticket that wasn't raised, or the wrong queue or SLA.
+- Each ticket is recorded in its trace span and listed under **Tickets raised** in the UI's trace panel. The supplied tool is a stub over an in-memory list, so that panel stands in for the team's inbox. See [graph.py](../src/agent/graph.py) (`run_tools`, `safe_fallback`).
+
+```mermaid
+flowchart TD
+  M["Model calls raise_service_request<br/>category + summary only"] --> S["Graph adds the customer id<br/>from the session"]
+  S --> R{"Queue already<br/>raised?"}
+  R -->|"yes"| U["First ticket returned<br/>marked reused, none created"]
+  R -->|"no"| Q{"Valid<br/>queue?"}
+  Q -->|"no"| E["Error back to the model<br/>with the valid queues"]
+  E -.->|"retry"| M
+  Q -->|"yes"| N["New ticket SR-xxxxx<br/>queue + SLA hours"]
+  N --> TF["Tool result adds the policy's wording<br/>e.g. 2 working days, not 48 hours"]
+  U --> TF
+  TF --> V{"Validator:<br/>ticket real?"}
+  V -->|"no"| X["Rejected, one repair"]
+  V -->|"yes"| P["Trace span, shown under<br/>Tickets raised"]
+  FB["safe_fallback, no ticket yet"] --> G["Raises a GENERAL ticket itself<br/>1 working day"]
+  G --> P
   classDef hot fill:#ff2e7e,stroke:#ff2e7e,color:#ffffff
   class FB hot
 ```
