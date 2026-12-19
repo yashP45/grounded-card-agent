@@ -180,8 +180,15 @@ class Agent:
             started = time.perf_counter()
             content, is_error = await self._run_tool(call.name, call.arguments, state, shown, tickets)
             results.append((call.id, content, is_error))
-            spans.append(_span("tool", call.name, started, arguments=call.arguments, is_error=is_error,
-                               result=content[:200]))
+            span = _span("tool", call.name, started, arguments=call.arguments, is_error=is_error,
+                         result=content[:200])
+            if call.name == "raise_service_request" and not is_error:
+                # What the team receives, for the trace panel: id, queue, wording, the model's summary.
+                raised = json.loads(content)
+                span["ticket"] = {"request_id": raised["request_id"], "queue": raised["queue"],
+                                  "time_frame": raised["time_frame"], "summary": call.arguments.get("summary", ""),
+                                  "reused": "note" in raised}
+            spans.append(span)
         return {"messages": state["messages"] + self.llm.tool_results(results), "shown_chunk_ids": shown,
                 "tickets": tickets, "tool_iterations": iteration, "route": "generate", "spans": spans}
 
@@ -252,8 +259,10 @@ class Agent:
 
         # Reuse a ticket the model already raised this turn; otherwise route to GENERAL.
         tickets = state.get("tickets") or []
-        ticket = tickets[0] if tickets else await tools.raise_service_request(
-            state["customer_id"], "GENERAL", f"Agent could not answer safely ({reason}): {state['question'][:200]}")
+        summary = f"Agent could not answer safely ({reason}): {state['question'][:200]}"
+        ticket = tickets[0] if tickets else await tools.raise_service_request(state["customer_id"], "GENERAL", summary)
+        raised_here = {} if tickets else {"queue": ticket["queue"], "summary": summary,
+                                          "time_frame": config.QUEUE_SLA_TEXT[ticket["queue"]]}
         message = (f"{FALLBACK_MESSAGES[reason]} I've passed your question to our team (reference "
                    f"{ticket['request_id']}).")
         claims = []
@@ -265,7 +274,8 @@ class Agent:
         response = AgentResponse(decision="raise_request", refusal_reason=None, claims=claims,
                                  service_request=ServiceRequestRef(**ticket), message=message, **common)
         return {"response": response, "tickets": tickets or [ticket],
-                "spans": [_span("node", "safe_fallback", started, reason=reason, ticket=ticket["request_id"])]}
+                "spans": [_span("node", "safe_fallback", started, reason=reason, ticket=ticket["request_id"],
+                                **raised_here)]}
 
     # ------------------------------------------------------------ wiring
     def _build(self):

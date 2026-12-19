@@ -95,6 +95,10 @@ h3 { font-size: 13px; margin: 14px 0 4px; }
 .trace td:first-child { color: var(--muted); width: 45%; }
 .trace .warn td { color: #b35c00; font-weight: 600; }
 .errors { color: var(--red); padding-left: 18px; }
+.tickets { list-style: none; padding: 0; margin: 0; }
+.tickets li { padding: 8px 10px; margin-bottom: 6px; border-radius: 8px; background: #e3f6ec; }
+.tickets li b { color: var(--green); }
+.ticket-summary { margin: 3px 0; font-style: italic; }
 .spans { list-style: none; padding: 0; margin: 0; font-family: ui-monospace, monospace; font-size: 12px; }
 .spans li { padding: 2px 0; }
 .kind { display: inline-block; width: 78px; color: var(--accent); }

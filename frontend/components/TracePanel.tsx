@@ -10,6 +10,21 @@ type Props = {
   setFaults: (f: Faults) => void;
 };
 
+type Ticket = { request_id: string; queue: string; time_frame: string; summary: string; by: string; reused?: boolean };
+
+// Tickets as the team receives them: from the ticket tool's spans, or raised by the safe fallback itself.
+function ticketsFrom(spans: Span[]): Ticket[] {
+  const out: Ticket[] = [];
+  for (const s of spans) {
+    if (s.kind === "tool" && s.ticket) out.push({ ...(s.ticket as Omit<Ticket, "by">), by: "model" });
+    else if (s.name === "safe_fallback" && s.queue) {
+      out.push({ request_id: String(s.ticket), queue: String(s.queue), time_frame: String(s.time_frame),
+        summary: String(s.summary), by: "safe fallback" });
+    }
+  }
+  return out;
+}
+
 // For the demo audience, not the customer: what happened inside the last request,
 // and switches that make each failure happen on demand (API must run with DEMO_MODE=true).
 export default function TracePanel({ trace, customerId, faults, setFaults }: Props) {
@@ -20,6 +35,7 @@ export default function TracePanel({ trace, customerId, faults, setFaults }: Pro
   }, [trace, customerId]);
 
   const active = Object.values(faults).some(Boolean);
+  const tickets = ticketsFrom(spans);
 
   return (
     <aside className="trace card">
@@ -62,9 +78,24 @@ export default function TracePanel({ trace, customerId, faults, setFaults }: Pro
               {trace.fallback_reason && <tr className="warn"><td>Fallback</td><td>{trace.fallback_reason}</td></tr>}
               {trace.degraded && <tr className="warn"><td>Degraded</td><td>account unavailable</td></tr>}
               {trace.injection_suspected.length > 0 && <tr className="warn"><td>Injection?</td><td>{trace.injection_suspected.join(", ")}</td></tr>}
-              {trace.tickets.length > 0 && <tr><td>Tickets</td><td>{trace.tickets.join(", ")}</td></tr>}
             </tbody>
           </table>
+          {tickets.length > 0 && (
+            <>
+              <h3>Tickets raised</h3>
+              <ul className="tickets">
+                {tickets.map((t, i) => (
+                  <li key={i}>
+                    <div><b>{t.request_id}</b> · {t.queue} · {t.time_frame}</div>
+                    <div className="ticket-summary">“{t.summary}”</div>
+                    <div className="muted">
+                      {t.reused ? "Repeat call: the first ticket was reused, no new one created" : `Raised by the ${t.by}; customer id from the session`}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
           {trace.validation_errors.length > 0 && (
             <>
               <h3>Validator rejected</h3>

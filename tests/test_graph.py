@@ -145,6 +145,11 @@ async def test_second_ticket_in_same_queue_reuses_the_first():
     assert len(tools.SERVICE_REQUESTS) == before + 1
     assert len(result.state["tickets"]) == 1
     assert "already raised" in llm.seen[2][-1]["content"]
+    # The trace panel lists what the team receives; the repeat is marked as reused, not a new ticket.
+    shown = [s["ticket"] for s in build_trace(result)["spans"] if "ticket" in s and s["kind"] == "tool"]
+    assert [(t["queue"], t["time_frame"], t["summary"], t["reused"]) for t in shown] == [
+        ("DISPUTES", "2 working days", "unrecognised charge", False), ("DISPUTES", "2 working days", "noop", True)]
+    assert shown[0]["request_id"] == shown[1]["request_id"]
 
 
 async def test_invalid_category_comes_back_as_tool_error():
@@ -202,6 +207,9 @@ async def test_all_models_down_gives_fixed_message_and_ticket():
     assert llm.seen == [] and r.model_used == "none"
     assert r.service_request.queue == "GENERAL" and "1 working day" in r.message
     assert "Nothing on your account has been changed" in r.message
+    span = next(s for s in build_trace(result)["spans"] if s["name"] == "safe_fallback")
+    assert span["ticket"] == r.service_request.request_id and span["queue"] == "GENERAL"
+    assert span["time_frame"] == "1 working day" and span["summary"].startswith("Agent could not answer safely")
 
 
 async def test_primary_down_uses_fallback_model():
