@@ -1,6 +1,6 @@
 # Deployment
 
-**Live:** https://card-agent.siteagentify.com. It is behind basic auth, user `panel`. The password is in `~/grounded-card-agent/.panel-login` on the VM.
+**Live:** https://card-agent.siteagentify.com. It opens on a login page: user `panel`, password in `~/grounded-card-agent/.panel-login` on the VM.
 
 ## Shape
 ```
@@ -11,13 +11,14 @@ browser ──HTTPS :443──> nginx (host, shared with other sites)
 - **Host.** VM `brbik-vm`, Ubuntu 24.04 on ARM64. Both images are built on the VM.
 - **Containers.** They listen on 127.0.0.1 only, so nginx is the single public entry point. Oracle Cloud's firewall leaves only ports 80, 443 and 22 open anyway.
 - **nginx.** The site has its own server block for `card-agent.siteagentify.com` (`deploy/nginx-card-agent-site.conf`). `/` redirects to `/card-agent`. The block includes one snippet (`deploy/nginx-card-agent.conf`, installed as `/etc/nginx/snippets/card-agent.conf`). No other site is touched. There is no by-IP route, so the password is never sent over plain HTTP.
+- **Login.** nginx checks every request with `auth_request` against the API's `/auth/check`, which validates a signed, HttpOnly, Secure session cookie that lasts 12 hours (`src/api/auth.py`). Only the login page, its static assets and `POST /login` are public. `PANEL_PASSWORD` and `SESSION_SECRET` are in `~/grounded-card-agent/.env.panel` on the VM (`chmod 600`, gitignored). To change the password, edit that file and run `docker compose up -d api`. Locally there is no nginx, so nothing is enforced.
 - **TLS.** A Let's Encrypt certificate is issued by certbot's webroot method (`/var/www/letsencrypt`), the same way as the VM's other sites. certbot's timer renews it, and the VM's `reload-nginx` deploy hook picks up the new certificate. The site file redirects HTTP to HTTPS.
 - **DNS.** An A record `card-agent` → 140.245.235.251 in Vercel DNS, where siteagentify.com is hosted.
 - **Same origin.** The UI calls the API under the same path, so the browser reuses the login and no CORS is involved.
 - **Streaming.** `proxy_buffering off` lets the SSE progress events through as they happen.
 - **Secrets.** `.env` lives only on the VM (`chmod 600`). `.dockerignore` keeps it out of the images.
 - **Volumes.** The embedding model and traces are kept in named volumes (`card-agent_cache`, `card-agent_traces`), so they survive rebuilds.
-- **Fault switches.** `DEMO_MODE=true` is set in `docker-compose.yml` so the panel can use them. That is acceptable only because the site is behind a password.
+- **Fault switches.** `DEMO_MODE=true` is set in `docker-compose.yml` so the panel can use them. That is acceptable only because the site is behind the login.
 
 ## Redeploy after a change
 From the repo on your machine (only committed files are shipped):
